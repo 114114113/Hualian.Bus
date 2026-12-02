@@ -293,7 +293,7 @@
                     </h3>
                     <div class="flex items-center space-x-4">
                         <label class="text-xs font-semibold text-slate-600 flex items-center cursor-pointer select-none" title="勾選後鏡頭會隨公車移動；手動拖曳地圖將自動解除">
-                            <input type="checkbox" id="toggle-follow-bus" onchange="onFollowToggleChange()" class="mr-1.5 rounded text-slate-900">
+                            <input type="checkbox" id="toggle-follow-bus" checked onchange="onFollowToggleChange()" class="mr-1.5 rounded text-slate-900">
                             <i class="fa-solid fa-crosshairs mr-1 text-slate-400"></i>視角跟隨公車
                         </label>
                         <label class="text-xs font-semibold text-slate-600 flex items-center cursor-pointer select-none">
@@ -377,7 +377,7 @@
         let simSpeed = 25;
         let isRealtimeSync = false;
         let lastFrameTimestamp = null;
-        let followBusEnabled = false;
+        let followBusEnabled = true;
 
         function getDeviceSecondsOfDay() {
             const now = new Date();
@@ -713,7 +713,6 @@
                 `;
             });
 
-            // 卡片頂部：路線編號 ＋ 客運業者識別標籤（方便並排時辨識不同公司）
             const opBadgeHtml = showOperatorTag
                 ? `<span class="inline-flex items-center space-x-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg border shrink-0" style="background:${theme.lightBg}; color:${theme.text}; border-color:${theme.border};">
                         <span class="w-1.5 h-1.5 rounded-full" style="background:${theme.primary}"></span>
@@ -823,7 +822,6 @@
                 return;
             }
 
-            // 模式 A：勾選「僅顯示目前行駛中」時，不同客運合併為同一排三卡片網格並排，每張卡片右上角標示客運業者
             if (onlyRunning) {
                 const section = document.createElement('div');
                 section.className = "space-y-4";
@@ -851,7 +849,6 @@
                 return;
             }
 
-            // 模式 B：一般總覽模式，依客運業者分區，每區內部一排顯示三張卡片
             const grouped = {};
             filteredItems.forEach(item => {
                 if (!grouped[item.opName]) grouped[item.opName] = [];
@@ -990,7 +987,7 @@
         }
 
         // ==========================================
-        // 進入視圖 2：單一班次專屬模擬器
+        // 進入視圖 2：單一班次專屬模擬器（預設開啟視角跟隨公車）
         // ==========================================
         function startTripSimulation(fullRouteKey, directionKey, sortedTripIndex) {
             const route = allRoutesData.find((r, idx) => getRouteKey(r, idx) === fullRouteKey);
@@ -1021,6 +1018,11 @@
             };
             lastHighlightedState = "";
             currentFocusStopIdx = 0;
+
+            // 進入模擬時預設開啟視角跟隨公車
+            followBusEnabled = true;
+            const followCb = document.getElementById('toggle-follow-bus');
+            if (followCb) followCb.checked = true;
 
             document.getElementById('home-view').classList.add('hidden');
             document.getElementById('sim-view').classList.remove('hidden');
@@ -1067,10 +1069,18 @@
             renderStopTimelineList();
             updateSimulatedBus();
 
+            const initialPos = getSingleTripPosition(simTimeSec);
+            if (initialPos && initialPos.coord) {
+                leafletMap.setView(initialPos.coord, 15, { animate: false });
+            }
+
             setTimeout(() => {
                 if (leafletMap) {
                     leafletMap.invalidateSize();
-                    renderStaticRouteAndStops();
+                    const posNow = getSingleTripPosition(simTimeSec);
+                    if (followBusEnabled && posNow && posNow.coord) {
+                        leafletMap.setView(posNow.coord, 15, { animate: false });
+                    }
                     updateSimulatedBus();
                 }
             }, 150);
