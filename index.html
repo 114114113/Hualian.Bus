@@ -451,7 +451,6 @@
             if (leafletMap) return;
             leafletMap = L.map('leaflet-map-box', { zoomControl: true }).setView([23.987, 121.601], 13);
 
-            // 使用原本穩定載入的內政部國土測繪中心台灣通用電子地圖為主底圖，並提供 OpenStreetMap 切換備援
             const nlscLayer = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
                 maxZoom: 19,
                 attribution: '&copy; 內政部國土測繪中心'
@@ -628,7 +627,120 @@
         }
 
         // ==========================================
-        // 首頁視圖渲染
+        // 建構單張路線卡片（支援右上角客運業者標籤）
+        // ==========================================
+        function createRouteCardElement({ route, rKey, fullRouteKey, opName }, rawNowSec, onlyRunning, showOperatorTag = false) {
+            const theme = getOperatorTheme(opName);
+            const card = document.createElement('div');
+            card.className = "luxe-card luxe-card-hover rounded-3xl p-5 sm:p-6 space-y-4 flex flex-col justify-between";
+
+            const dirs = Object.keys(route.patterns);
+            let dirsHtml = '';
+
+            dirs.forEach(dir => {
+                const headsign = route.patterns[dir]?.headsign || (dir === 'outbound' ? '去程' : '返程');
+                const trips = [...getTripsForDirection(route, dir)].sort((a, b) => Number(a.startSec ?? 0) - Number(b.startSec ?? 0));
+
+                let nextTripIdx = -1;
+                if (trips.length > 0) {
+                    nextTripIdx = trips.findIndex(t => Number(t.startSec ?? t.departureSec ?? 0) >= rawNowSec);
+                    if (nextTripIdx === -1) nextTripIdx = 0;
+                }
+
+                let tripBtns = '';
+                let visibleCount = 0;
+
+                if (trips.length === 0) {
+                    tripBtns = `<span class="text-xs text-slate-400">無固定班次資料</span>`;
+                } else {
+                    trips.forEach((t, tIdx) => {
+                        const startSec = Number(t.startSec ?? t.departureSec ?? 0);
+                        const durSec = estimateTripDurationSec(route, fullRouteKey, dir, t);
+                        const normNow = normalizeNowForTrip(rawNowSec, startSec, startSec + durSec);
+                        const isRunningNow = (normNow >= startSec && normNow <= startSec + durSec);
+                        const timeLabel = secToTimeStr(startSec);
+                        const isNext = (tIdx === nextTripIdx);
+
+                        if (onlyRunning && !isRunningNow) return;
+                        visibleCount++;
+
+                        if (isRunningNow) {
+                            tripBtns += `
+                                <button onclick="startTripSimulation('${fullRouteKey}', '${dir}', ${tIdx})"
+                                    title="此班次此刻正在行駛中！點擊同步設備現在時間檢視位置"
+                                    class="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-400 font-mono text-xs font-bold text-emerald-900 transition flex items-center space-x-1.5 tabular-nums">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+                                    <span>${timeLabel}</span>
+                                    <span class="text-[10px] font-sans bg-emerald-600 text-white px-1.5 py-0.2 rounded">行駛中</span>
+                                </button>
+                            `;
+                        } else if (isNext) {
+                            tripBtns += `
+                                <button onclick="startTripSimulation('${fullRouteKey}', '${dir}', ${tIdx})"
+                                    title="距離現在最近的一班車"
+                                    class="px-2.5 py-1.5 rounded-xl bg-amber-50/90 hover:bg-amber-400 hover:text-slate-950 border border-amber-300 font-mono text-xs font-bold text-amber-900 transition flex items-center space-x-1.5 tabular-nums">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                    <span>${timeLabel}</span>
+                                </button>
+                            `;
+                        } else {
+                            tripBtns += `
+                                <button onclick="startTripSimulation('${fullRouteKey}', '${dir}', ${tIdx})"
+                                    onmouseover="this.style.backgroundColor='${theme.primary}'; this.style.color='#ffffff'; this.style.borderColor='${theme.primary}';"
+                                    onmouseout="this.style.backgroundColor='#f8fafc'; this.style.color='#334155'; this.style.borderColor='#e2e8f0';"
+                                    class="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/90 font-mono text-xs font-semibold text-slate-700 transition flex items-center space-x-1 tabular-nums">
+                                    <span>${timeLabel}</span>
+                                </button>
+                            `;
+                        }
+                    });
+
+                    if (onlyRunning && visibleCount === 0) {
+                        tripBtns = `<span class="text-xs text-slate-400">此方向目前無行駛中班次</span>`;
+                    }
+                }
+
+                dirsHtml += `
+                    <div class="space-y-2 pt-3 border-t border-slate-100">
+                        <div class="text-xs font-semibold text-slate-500 flex items-center justify-between">
+                            <span class="flex items-center truncate"><i class="fa-solid fa-arrow-right mr-1.5 text-[10px] shrink-0" style="color:${theme.primary}"></i>往 <strong class="text-slate-800 ml-1 truncate">${headsign}</strong></span>
+                            <span class="text-[11px] text-slate-400 font-normal shrink-0 ml-2">${onlyRunning ? visibleCount : trips.length} 班</span>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto no-scrollbar">
+                            ${tripBtns}
+                        </div>
+                    </div>
+                `;
+            });
+
+            // 卡片頂部：路線編號 ＋ 客運業者識別標籤（方便並排時辨識不同公司）
+            const opBadgeHtml = showOperatorTag
+                ? `<span class="inline-flex items-center space-x-1.5 text-[11px] font-bold px-2.5 py-1 rounded-lg border shrink-0" style="background:${theme.lightBg}; color:${theme.text}; border-color:${theme.border};">
+                        <span class="w-1.5 h-1.5 rounded-full" style="background:${theme.primary}"></span>
+                        <span>${opName}</span>
+                   </span>`
+                : `<span class="inline-flex items-center space-x-1 text-[11px] font-semibold text-slate-400 shrink-0">
+                        <span class="w-1.5 h-1.5 rounded-full" style="background:${theme.primary}"></span>
+                        <span>${opName}</span>
+                   </span>`;
+
+            card.innerHTML = `
+                <div class="space-y-3.5">
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="inline-block text-white text-xs font-bold px-2.5 py-1 rounded-lg font-mono tracking-wider shadow-xs" style="background:${theme.primary}">${rKey}</span>
+                            ${opBadgeHtml}
+                        </div>
+                        <h4 class="font-bold text-[15px] text-slate-900 leading-snug tracking-tight">${route.name || rKey}</h4>
+                    </div>
+                    ${dirsHtml}
+                </div>
+            `;
+            return card;
+        }
+
+        // ==========================================
+        // 首頁視圖渲染（支援一排三卡片＋跨公司行駛中並排）
         // ==========================================
         function renderOperatorFilterTabs() {
             const operators = ["ALL", ...new Set(allRoutesData.map(r => getOperatorName(r)))];
@@ -666,11 +778,11 @@
             container.innerHTML = '';
 
             let totalRunningCount = 0;
+            const filteredItems = [];
 
-            const grouped = {};
             allRoutesData.forEach((route, idx) => {
-                const op = getOperatorName(route);
-                if (selectedOperatorFilter !== "ALL" && op !== selectedOperatorFilter) return;
+                const opName = getOperatorName(route);
+                if (selectedOperatorFilter !== "ALL" && opName !== selectedOperatorFilter) return;
 
                 const fullRouteKey = getRouteKey(route, idx);
                 const rKey = fullRouteKey.replace('hualien_', '');
@@ -693,8 +805,7 @@
 
                 if (onlyRunning && !routeHasRunning) return;
 
-                if (!grouped[op]) grouped[op] = [];
-                grouped[op].push({ route, rKey, fullRouteKey });
+                filteredItems.push({ route, rKey, fullRouteKey, opName });
             });
 
             const offHoursBanner = document.getElementById('off-hours-banner');
@@ -704,8 +815,7 @@
                 offHoursBanner.classList.add('hidden');
             }
 
-            const operatorNames = Object.keys(grouped);
-            if (operatorNames.length === 0) {
+            if (filteredItems.length === 0) {
                 const emptyMsg = onlyRunning
                     ? "目前時段（深夜收班時間）無正在路上行駛的班次，請取消勾選「僅顯示目前行駛中」以預覽全天時刻表。"
                     : "找不到符合條件的客運路線";
@@ -713,7 +823,42 @@
                 return;
             }
 
-            operatorNames.forEach(opName => {
+            // 模式 A：勾選「僅顯示目前行駛中」時，不同客運合併為同一排三卡片網格並排，每張卡片右上角標示客運業者
+            if (onlyRunning) {
+                const section = document.createElement('div');
+                section.className = "space-y-4";
+                section.innerHTML = `
+                    <div class="flex items-center justify-between px-1">
+                        <div class="flex items-center space-x-2.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                            <h3 class="text-base font-extrabold text-slate-800 tracking-tight">目前行駛中路線總覽</h3>
+                        </div>
+                        <span class="text-xs font-semibold text-slate-400">
+                            共 ${filteredItems.length} 條路線行駛中
+                        </span>
+                    </div>
+                `;
+
+                const grid = document.createElement('div');
+                grid.className = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5";
+
+                filteredItems.forEach(item => {
+                    grid.appendChild(createRouteCardElement(item, rawNowSec, true, true));
+                });
+
+                section.appendChild(grid);
+                container.appendChild(section);
+                return;
+            }
+
+            // 模式 B：一般總覽模式，依客運業者分區，每區內部一排顯示三張卡片
+            const grouped = {};
+            filteredItems.forEach(item => {
+                if (!grouped[item.opName]) grouped[item.opName] = [];
+                grouped[item.opName].push(item);
+            });
+
+            Object.keys(grouped).forEach(opName => {
                 const theme = getOperatorTheme(opName);
                 const section = document.createElement('div');
                 section.className = "space-y-4";
@@ -731,103 +876,10 @@
                 `;
 
                 const grid = document.createElement('div');
-                grid.className = "grid grid-cols-1 md:grid-cols-2 gap-5";
+                grid.className = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5";
 
-                grouped[opName].forEach(({ route, rKey, fullRouteKey }) => {
-                    const card = document.createElement('div');
-                    card.className = "luxe-card luxe-card-hover rounded-3xl p-6 space-y-4 flex flex-col justify-between";
-
-                    const dirs = Object.keys(route.patterns);
-                    let dirsHtml = '';
-
-                    dirs.forEach(dir => {
-                        const headsign = route.patterns[dir]?.headsign || (dir === 'outbound' ? '去程' : '返程');
-                        const trips = [...getTripsForDirection(route, dir)].sort((a, b) => Number(a.startSec ?? 0) - Number(b.startSec ?? 0));
-
-                        let nextTripIdx = -1;
-                        if (trips.length > 0) {
-                            nextTripIdx = trips.findIndex(t => Number(t.startSec ?? t.departureSec ?? 0) >= rawNowSec);
-                            if (nextTripIdx === -1) nextTripIdx = 0;
-                        }
-
-                        let tripBtns = '';
-                        let visibleCount = 0;
-
-                        if (trips.length === 0) {
-                            tripBtns = `<span class="text-xs text-slate-400">無固定班次資料</span>`;
-                        } else {
-                            trips.forEach((t, tIdx) => {
-                                const startSec = Number(t.startSec ?? t.departureSec ?? 0);
-                                const durSec = estimateTripDurationSec(route, fullRouteKey, dir, t);
-                                const normNow = normalizeNowForTrip(rawNowSec, startSec, startSec + durSec);
-                                const isRunningNow = (normNow >= startSec && normNow <= startSec + durSec);
-                                const timeLabel = secToTimeStr(startSec);
-                                const isNext = (tIdx === nextTripIdx);
-
-                                if (onlyRunning && !isRunningNow) return;
-                                visibleCount++;
-
-                                if (isRunningNow) {
-                                    tripBtns += `
-                                        <button onclick="startTripSimulation('${fullRouteKey}', '${dir}', ${tIdx})"
-                                            title="此班次此刻正在行駛中！點擊同步設備現在時間檢視位置"
-                                            class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 hover:text-white border border-emerald-400 font-mono text-xs font-bold text-emerald-900 transition flex items-center space-x-1.5 tabular-nums">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
-                                            <span>${timeLabel}</span>
-                                            <span class="text-[10px] font-sans bg-emerald-600 text-white px-1.5 py-0.2 rounded">行駛中</span>
-                                        </button>
-                                    `;
-                                } else if (isNext) {
-                                    tripBtns += `
-                                        <button onclick="startTripSimulation('${fullRouteKey}', '${dir}', ${tIdx})"
-                                            title="距離現在最近的一班車"
-                                            class="px-3 py-1.5 rounded-xl bg-amber-50/90 hover:bg-amber-400 hover:text-slate-950 border border-amber-300 font-mono text-xs font-bold text-amber-900 transition flex items-center space-x-1.5 tabular-nums">
-                                            <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
-                                            <span>${timeLabel}</span>
-                                        </button>
-                                    `;
-                                } else {
-                                    tripBtns += `
-                                        <button onclick="startTripSimulation('${fullRouteKey}', '${dir}', ${tIdx})"
-                                            onmouseover="this.style.backgroundColor='${theme.primary}'; this.style.color='#ffffff'; this.style.borderColor='${theme.primary}';"
-                                            onmouseout="this.style.backgroundColor='#f8fafc'; this.style.color='#334155'; this.style.borderColor='#e2e8f0';"
-                                            class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/90 font-mono text-xs font-semibold text-slate-700 transition flex items-center space-x-1 tabular-nums">
-                                            <span>${timeLabel}</span>
-                                        </button>
-                                    `;
-                                }
-                            });
-
-                            if (onlyRunning && visibleCount === 0) {
-                                tripBtns = `<span class="text-xs text-slate-400">此方向目前無行駛中班次</span>`;
-                            }
-                        }
-
-                        dirsHtml += `
-                            <div class="space-y-2.5 pt-3 border-t border-slate-100">
-                                <div class="text-xs font-semibold text-slate-500 flex items-center justify-between">
-                                    <span class="flex items-center"><i class="fa-solid fa-arrow-right mr-1.5 text-[10px]" style="color:${theme.primary}"></i>往 <strong class="text-slate-800 ml-1">${headsign}</strong></span>
-                                    <span class="text-[11px] text-slate-400 font-normal">${onlyRunning ? visibleCount : trips.length} 班</span>
-                                </div>
-                                <div class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto no-scrollbar">
-                                    ${tripBtns}
-                                </div>
-                            </div>
-                        `;
-                    });
-
-                    card.innerHTML = `
-                        <div class="space-y-3.5">
-                            <div class="flex items-center justify-between gap-3">
-                                <div class="flex items-center space-x-2.5">
-                                    <span class="inline-block text-white text-xs font-bold px-2.5 py-1 rounded-lg font-mono tracking-wider shadow-xs" style="background:${theme.primary}">${rKey}</span>
-                                    <h4 class="font-bold text-base text-slate-900 leading-snug tracking-tight">${route.name || rKey}</h4>
-                                </div>
-                            </div>
-                            ${dirsHtml}
-                        </div>
-                    `;
-                    grid.appendChild(card);
+                grouped[opName].forEach(item => {
+                    grid.appendChild(createRouteCardElement(item, rawNowSec, false, false));
                 });
 
                 section.appendChild(grid);
@@ -1010,7 +1062,6 @@
             }
             updateSpeedButtonsUI();
 
-            // 確保容器顯示後立即校正地圖尺寸並繪製路線
             leafletMap.invalidateSize();
             renderStaticRouteAndStops();
             renderStopTimelineList();
