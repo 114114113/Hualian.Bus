@@ -24,7 +24,7 @@
         .tabular-nums { font-variant-numeric: tabular-nums; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-        #leaflet-map-box { height: 560px; width: 100%; border-radius: 1.25rem; z-index: 10; background-color: #e2e8f0; }
+        #leaflet-map-box { width: 100%; border-radius: 1.25rem; z-index: 10; background-color: #e2e8f0; }
 
         /* 精品級微光卡片 */
         .luxe-card {
@@ -140,7 +140,7 @@
 
     <!-- 深色琉璃頂部導覽列 -->
     <header class="bg-slate-950/95 backdrop-blur-xl text-white sticky top-0 z-50 border-b border-white/[0.08]">
-        <div class="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between gap-4">
+        <div class="max-w-7xl mx-auto px-6 py-3 flex items-center justify-between gap-4">
             <div class="flex items-center space-x-3.5 cursor-pointer group" onclick="goHome()">
                 <div class="w-9 h-9 rounded-xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-emerald-400 shadow-inner group-hover:bg-white/[0.14] transition">
                     <i class="fa-solid fa-bus text-sm"></i>
@@ -221,18 +221,18 @@
     <!-- ==========================================
          視圖 2：單一班次專屬動態模擬器
          ========================================== -->
-    <section id="sim-view" class="hidden max-w-7xl mx-auto px-6 py-6 space-y-6">
+    <section id="sim-view" class="hidden max-w-7xl mx-auto px-6 py-4 space-y-4">
 
         <!-- 精簡路線標題列 ＋ 即時行程進度條 -->
-        <div class="luxe-card rounded-3xl p-5 sm:p-6 space-y-4">
-            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-                <div class="flex flex-wrap items-center gap-3">
+        <div class="luxe-card rounded-3xl p-4 sm:px-6 sm:py-4 space-y-3">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2.5">
                     <span id="sim-operator-badge" class="text-white text-xs font-bold px-3 py-1 rounded-lg tracking-wide shadow-sm">太魯閣客運</span>
                     <span id="sim-route-badge" class="bg-slate-900 text-white text-xs font-bold px-3 py-1 rounded-lg font-mono tracking-wider">301</span>
-                    <h2 id="sim-route-title" class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">花蓮轉運站 ⇄ 東華大學</h2>
+                    <h2 id="sim-route-title" class="text-base sm:text-[17px] font-extrabold text-slate-900 tracking-tight">花蓮轉運站 ⇄ 東華大學</h2>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2.5 text-xs font-semibold">
+                <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
                     <!-- 原地切換方向按鈕區 -->
                     <div id="sim-direction-switcher" class="flex items-center bg-slate-100/90 p-1 rounded-xl border border-slate-200/70"></div>
 
@@ -253,7 +253,7 @@
                     </div>
 
                     <!-- 即時狀態與下一站距離提示 -->
-                    <span id="sim-live-status" class="border px-3.5 py-1.5 rounded-xl flex items-center transition-colors tabular-nums">
+                    <span id="sim-live-status" class="border px-3 py-1.5 rounded-xl flex items-center transition-colors tabular-nums">
                         <span id="sim-status-dot" class="w-2 h-2 rounded-full mr-2 shrink-0"></span>
                         <span id="sim-status-text">公車模擬行駛中...</span>
                     </span>
@@ -271,12 +271,12 @@
             </div>
         </div>
 
-        <!-- 主體內容：左側沿線停靠站時間軸 + 右側地圖 -->
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- 主體內容：左右兩張等高卡片（100% 縮放完整呈現在單一視窗內無需滑動） -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
             
-            <!-- 左側：本班次各站預估時刻時間軸 -->
-            <div class="luxe-card rounded-3xl p-6 space-y-4 flex flex-col h-[560px]">
-                <div class="flex items-center justify-between border-b border-slate-100 pb-3.5">
+            <!-- 左側：本班次各站預估時刻時間軸卡片 -->
+            <div class="luxe-card rounded-3xl p-5 flex flex-col gap-3.5 h-[460px] lg:h-[calc(100vh-255px)] lg:min-h-[420px] lg:max-h-[580px]">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
                     <h3 class="font-bold text-sm text-slate-800 flex items-center">
                         <i id="timeline-clock-icon" class="fa-solid fa-route mr-2"></i>沿線停靠站與預估時刻
                     </h3>
@@ -285,9 +285,9 @@
                 <div id="stop-timeline-list" class="space-y-1 overflow-y-auto pr-1 flex-1 no-scrollbar relative"></div>
             </div>
 
-            <!-- 右側：地圖路徑與動態公車展示 -->
-            <div class="lg:col-span-2 luxe-card rounded-3xl p-6 space-y-3.5">
-                <div class="flex flex-wrap justify-between items-center gap-2">
+            <!-- 右側：地圖路徑與動態公車展示卡片（與左側卡片完全等高） -->
+            <div class="lg:col-span-2 luxe-card rounded-3xl p-5 flex flex-col gap-3.5 h-[460px] lg:h-[calc(100vh-255px)] lg:min-h-[420px] lg:max-h-[580px]">
+                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 pb-3 shrink-0">
                     <h3 class="font-bold text-sm text-slate-800 flex items-center">
                         <i id="map-title-icon" class="fa-solid fa-map-location-dot mr-2 text-base"></i>行駛路線與即時動態
                     </h3>
@@ -302,7 +302,7 @@
                         </label>
                     </div>
                 </div>
-                <div id="leaflet-map-box" class="border border-slate-200/80 shadow-inner"></div>
+                <div id="leaflet-map-box" class="flex-1 min-h-0 border border-slate-200/80 shadow-inner"></div>
             </div>
 
         </div>
@@ -1019,7 +1019,6 @@
             lastHighlightedState = "";
             currentFocusStopIdx = 0;
 
-            // 進入模擬時預設開啟視角跟隨公車
             followBusEnabled = true;
             const followCb = document.getElementById('toggle-follow-bus');
             if (followCb) followCb.checked = true;
@@ -1584,6 +1583,12 @@
             updateSimulatedBus();
             requestAnimationFrame(animationLoop);
         }
+
+        window.addEventListener('resize', () => {
+            if (leafletMap && !document.getElementById('sim-view').classList.contains('hidden')) {
+                leafletMap.invalidateSize();
+            }
+        });
 
         window.onload = () => {
             startDeviceClockTicker();
