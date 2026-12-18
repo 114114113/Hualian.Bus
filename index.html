@@ -204,10 +204,10 @@
                     </label>
                 </div>
 
-                <!-- 深夜收班時段溫馨提示橫幅 -->
+                <!-- 班次空檔／深夜收班時段溫馨提示橫幅 -->
                 <div id="off-hours-banner" class="hidden bg-[#f6f8f7] border border-slate-200/80 rounded-2xl px-4 py-3 flex items-center gap-3 text-xs text-slate-600">
-                    <i class="fa-regular fa-moon text-[#1e7b68] text-sm"></i>
-                    <span class="font-medium">目前為深夜收班時段（各路線均已結束今日營運），點擊任一班次仍可啟動快速動態模擬預覽。</span>
+                    <i id="off-hours-icon" class="fa-regular fa-moon text-[#1e7b68] text-sm"></i>
+                    <span id="off-hours-text" class="font-medium">目前為深夜收班時段（各路線均已結束今日營運），點擊任一班次仍可啟動快速動態模擬預覽。</span>
                 </div>
             </div>
 
@@ -803,6 +803,7 @@
             container.innerHTML = '';
 
             let totalRunningCount = 0;
+            let totalUpcomingCount = 0;
             const filteredItems = [];
 
             allRoutesData.forEach((route, idx) => {
@@ -824,6 +825,8 @@
                         if (normNow >= sSec && normNow <= sSec + dSec) {
                             routeHasRunning = true;
                             totalRunningCount++;
+                        } else if (sSec > rawNowSec) {
+                            totalUpcomingCount++;
                         }
                     });
                 });
@@ -834,15 +837,25 @@
             });
 
             const offHoursBanner = document.getElementById('off-hours-banner');
+            const offHoursIcon = document.getElementById('off-hours-icon');
+            const offHoursText = document.getElementById('off-hours-text');
+
             if (totalRunningCount === 0 && allRoutesData.length > 0) {
                 offHoursBanner.classList.remove('hidden');
+                if (totalUpcomingCount > 0) {
+                    offHoursIcon.className = "fa-regular fa-clock text-[#d97706] text-sm";
+                    offHoursText.innerText = "目前時段暫無行駛中班次（今日尚有未發車班次），點擊任一班次仍可啟動快速動態模擬預覽。";
+                } else {
+                    offHoursIcon.className = "fa-regular fa-moon text-[#1e7b68] text-sm";
+                    offHoursText.innerText = "目前為深夜收班時段（各路線均已結束今日營運），點擊任一班次仍可啟動快速動態模擬預覽。";
+                }
             } else {
                 offHoursBanner.classList.add('hidden');
             }
 
             if (filteredItems.length === 0) {
                 const emptyMsg = onlyRunning
-                    ? "目前時段（深夜收班時間）無正在路上行駛的班次，請取消勾選「僅顯示目前行駛中」以預覽全天時刻表。"
+                    ? "目前時段（班次空檔或已收班）無正在路上行駛的班次，請取消勾選「僅顯示目前行駛中」以預覽全天時刻表。"
                     : "找不到符合條件的客運路線";
                 container.innerHTML = `<div class="luxe-card rounded-3xl p-12 text-center text-slate-400 font-medium text-sm">${emptyMsg}</div>`;
                 return;
